@@ -4,7 +4,13 @@ import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { Search, Loader2, UploadCloud, FileAudio, CheckCircle, PlayCircle, X } from "lucide-react";
 
-// --- COMPONENTE PLAYER (Nessuna modifica qui) ---
+// --- 🔧 CONFIGURAZIONE ---
+// Sostituisci questa stringa con il tuo link Hugging Face VERO
+// Esempio: "https://giopisa-insight-stream-backend.hf.space"
+// Nota: NON mettere lo slash "/" alla fine.
+const API_BASE_URL = "https://giopisa-insight-stream-backend.hf.space"; 
+
+// --- COMPONENTE PLAYER ---
 function SmartVideoPlayer({ url, startTime, onClose }: { url: string; startTime: number; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -12,7 +18,6 @@ function SmartVideoPlayer({ url, startTime, onClose }: { url: string; startTime:
     const video = videoRef.current;
     if (!video) return;
 
-    // Funzione per forzare il salto
     const forceJump = () => {
       if (Math.abs(video.currentTime - startTime) > 0.5) {
         console.log(`⏱️ Salto a: ${startTime}`);
@@ -72,7 +77,8 @@ export default function Home() {
 
   const fetchVideos = async () => {
     try {
-      const res = await axios.get("https://giopisa-insight-stream-backend.hf.space/api/videos");
+      // Usa la variabile invece dell'URL fisso
+      const res = await axios.get(`${API_BASE_URL}/api/videos`);
       setVideos(res.data);
     } catch (err) { console.error(err); }
   };
@@ -82,7 +88,7 @@ export default function Home() {
     if (!query) return;
     setLoading(true);
     try {
-      const res = await axios.get(`https://giopisa-insight-stream-backend.hf.space/api/v1/search?query=${query}`);
+      const res = await axios.get(`${API_BASE_URL}/api/v1/search?query=${query}`);
       setResults(res.data.results);
     } catch (err) { alert("Errore ricerca."); } finally { setLoading(false); }
   };
@@ -94,7 +100,7 @@ export default function Home() {
     const formData = new FormData();
     formData.append("file", file);
     try {
-      await axios.post("https://giopisa-insight-stream-backend.hf.space/api/v1/transcribe", formData, {
+      await axios.post(`${API_BASE_URL}/api/v1/transcribe`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       alert("✅ Video in Cloud!");
@@ -102,27 +108,22 @@ export default function Home() {
     } catch (err) { alert("Upload fallito."); } finally { setIsUploading(false); }
   };
 
-  // --- MODIFICA CLOUD: Accetta un URL completo ---
+  // Funzione per YouTube (Opzionale, se l'hai implementata)
+  const handleYoutube = async (url: string) => {
+      if (!url) return;
+      setIsUploading(true);
+      try {
+          await axios.post(`${API_BASE_URL}/api/v1/process-youtube`, { url });
+          alert("✅ YouTube scaricato!");
+          setTimeout(fetchVideos, 3000);
+      } catch (err) { alert("Errore YouTube"); } 
+      finally { setIsUploading(false); }
+  };
+
   const playVideo = (filename: string, startTime: number = 0, cloudUrl: string = "") => {
-    let finalUrl = cloudUrl;
-    
-    // Se non c'è URL cloud, cerchiamo nella lista dei video caricati
-    if (!finalUrl) {
-      const videoFromList = videos.find(v => v.filename === filename);
-      if (videoFromList && videoFromList.url) {
-        finalUrl = videoFromList.url;
-        console.log("📦 URL trovato dalla lista video:", finalUrl);
-      }
-    }
-    
-    // Se ancora non abbiamo un URL, mostriamo un errore
-    if (!finalUrl) {
-      alert(`⚠️ Video "${filename}" non disponibile. Potrebbe non essere stato caricato su Cloud Storage.`);
-      console.error("❌ Nessun URL trovato per:", filename);
-      return;
-    }
-    
-    console.log("🎬 Playing URL:", finalUrl); // Debug
+    // Se c'è l'URL cloud, usa quello. Altrimenti prova a costruire un fallback (ma ormai usiamo solo cloud)
+    const finalUrl = cloudUrl ? cloudUrl : `${API_BASE_URL}/videos/${filename}`;
+    console.log("🎬 Playing URL:", finalUrl);
     setCurrentVideo({ url: finalUrl, time: startTime });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -154,37 +155,26 @@ export default function Home() {
           </div>
         </form>
 
-        {/* --- NUOVA SEZIONE: UPLOAD + YOUTUBE --- */}
+        {/* Upload & YouTube */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
-            
-            {/* 1. Upload File (Come prima) */}
             <label className="cursor-pointer group flex flex-col items-center justify-center gap-3 p-8 border border-slate-800/50 hover:border-emerald-500/30 rounded-2xl bg-slate-900/40 hover:bg-slate-900/60 transition-all">
                 {isUploading ? <Loader2 className="w-8 h-8 animate-spin text-emerald-500" /> : <UploadCloud className="w-8 h-8 text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-transform" />}
                 <span className="text-sm font-medium text-slate-400 group-hover:text-emerald-400">Carica File Video</span>
                 <input type="file" className="hidden" onChange={handleUpload} accept="audio/*,video/*,.mov,.mkv" />
             </label>
 
-            {/* 2. YouTube Link (Nuovo) */}
-            <div className="flex flex-col gap-3 p-6 border border-slate-800/50 rounded-2xl bg-slate-900/40">
+            <div className="flex flex-col gap-3 p-6 border border-slate-800/50 rounded-2xl bg-slate-900/40 justify-center">
                 <input 
                     type="text" 
                     placeholder="Incolla link YouTube..." 
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                    onKeyDown={async (e) => {
+                    onKeyDown={(e) => {
                         if (e.key === 'Enter') {
-                            const url = e.currentTarget.value;
-                            if (!url) return;
-                            setIsUploading(true);
-                            try {
-                                await axios.post("https://giopisa-insight-stream-backend.hf.space/api/v1/process-youtube", { url });
-                                alert("✅ YouTube scaricato! L'indicizzazione continua in background.");
-                                setTimeout(fetchVideos, 3000); // Ricarica la lista tra un po'
-                            } catch (err) { alert("Errore link YouTube"); } 
-                            finally { setIsUploading(false); e.currentTarget.value = ""; }
+                            handleYoutube(e.currentTarget.value);
+                            e.currentTarget.value = "";
                         }
                     }}
                 />
-                <span className="text-xs text-slate-500 text-center">Premi Invio per scaricare</span>
             </div>
         </div>
 
@@ -195,7 +185,6 @@ export default function Home() {
               <p className="text-slate-600 italic">Nessun video ancora caricato.</p>
             ) : (
               videos.map((v) => (
-                // --- PASSAGGIO URL CLOUD DALLA LISTA ---
                 <button key={v.id} onClick={() => playVideo(v.filename, 0, v.url)} className="bg-slate-900/40 p-4 rounded-xl border border-slate-800 flex items-center gap-3 hover:border-emerald-500/30 transition-colors text-left group w-full">
                   <div className="p-3 bg-slate-800 rounded-lg text-emerald-400 group-hover:bg-emerald-500 group-hover:text-white transition-colors"><PlayCircle size={24} /></div>
                   <span className="text-slate-300 font-medium truncate w-full">{v.filename}</span>
@@ -207,7 +196,6 @@ export default function Home() {
 
         <div className="grid gap-4">
           {results.map((item, i) => (
-            // --- PASSAGGIO URL CLOUD DAI RISULTATI ---
             <button key={i} onClick={() => playVideo(item.video_id, item.start_time, item.url)} className="text-left bg-slate-900/40 border border-slate-800 p-6 rounded-2xl hover:border-emerald-500/50 hover:bg-slate-900/80 transition-all group cursor-pointer relative overflow-hidden w-full">
               <div className="flex justify-between items-start mb-4">
                 <div className="flex items-center gap-2">
@@ -217,13 +205,9 @@ export default function Home() {
                         <p className="text-xs text-slate-500 font-mono">Minuto: {new Date(item.start_time * 1000).toISOString().substr(14, 5)}</p>
                     </div>
                 </div>
-                <span className="text-xs font-bold font-mono text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-                  {Math.round(item.score * 100)}% MATCH
-                </span>
+                <span className="text-xs font-bold font-mono text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">{Math.round(item.score * 100)}% MATCH</span>
               </div>
-              <p className="text-lg text-slate-300 leading-relaxed pl-4 border-l-2 border-slate-700 group-hover:border-emerald-500 transition-colors italic">
-                "{item.text}"
-              </p>
+              <p className="text-lg text-slate-300 leading-relaxed pl-4 border-l-2 border-slate-700 group-hover:border-emerald-500 transition-colors italic">"{item.text}"</p>
             </button>
           ))}
         </div>
