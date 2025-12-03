@@ -18,25 +18,56 @@ function SmartVideoPlayer({ url, startTime, onClose }: { url: string; startTime:
     const video = videoRef.current;
     if (!video) return;
 
+    let hasSeeked = false;
+
     const forceJump = () => {
-      if (Math.abs(video.currentTime - startTime) > 0.5) {
-        console.log(`⏱️ Salto a: ${startTime}`);
-        video.currentTime = startTime;
+      if (!hasSeeked && startTime > 0) {
+        try {
+          // Aspetta che il video abbia abbastanza dati per il seeking
+          if (video.readyState >= 2) { // HAVE_CURRENT_DATA o superiore
+            const seekable = video.seekable;
+            if (seekable.length > 0 && startTime >= seekable.start(0) && startTime <= seekable.end(0)) {
+              video.currentTime = startTime;
+              hasSeeked = true;
+              console.log(`⏱️ Salto a: ${startTime}`);
+            }
+          }
+        } catch (e) {
+          console.warn("Errore durante seeking:", e);
+        }
       }
     };
 
-    if (video.readyState >= 1) {
+    const handleCanPlay = () => {
       forceJump();
-      video.play().catch((e) => console.warn("Autoplay bloccato", e));
-    }
-
-    const handleLoad = () => {
-      forceJump();
-      video.play().catch(() => {});
+      if (hasSeeked) {
+        video.play().catch((e) => console.warn("Autoplay bloccato", e));
+      }
     };
 
-    video.addEventListener("loadedmetadata", handleLoad);
-    return () => video.removeEventListener("loadedmetadata", handleLoad);
+    const handleLoadedMetadata = () => {
+      forceJump();
+    };
+
+    const handleLoadedData = () => {
+      forceJump();
+    };
+
+    // Rimuovi Media Fragments dall'URL per evitare problemi con GCS signed URLs
+    const cleanUrl = url.split('#')[0];
+    if (video.src !== cleanUrl) {
+      video.src = cleanUrl;
+    }
+
+    video.addEventListener("canplay", handleCanPlay);
+    video.addEventListener("loadedmetadata", handleLoadedMetadata);
+    video.addEventListener("loadeddata", handleLoadedData);
+    
+    return () => {
+      video.removeEventListener("canplay", handleCanPlay);
+      video.removeEventListener("loadedmetadata", handleLoadedMetadata);
+      video.removeEventListener("loadeddata", handleLoadedData);
+    };
   }, [url, startTime]);
 
   return (
@@ -52,13 +83,19 @@ function SmartVideoPlayer({ url, startTime, onClose }: { url: string; startTime:
       
       <video
         ref={videoRef}
-        key={url} 
+        key={`${url}-${startTime}`} 
         controls
         autoPlay
         playsInline
+        preload="metadata"
         className="w-full rounded-2xl aspect-video bg-black shadow-2xl"
-        src={`${url}#t=${Math.floor(startTime)}`} 
-        onError={(e) => console.error("Errore video:", e.currentTarget.error)}
+        onError={(e) => {
+          const error = e.currentTarget.error;
+          console.error("Errore video:", error);
+          if (error) {
+            console.error(`Codice errore: ${error.code}, Messaggio: ${error.message}`);
+          }
+        }}
       />
     </div>
   );
