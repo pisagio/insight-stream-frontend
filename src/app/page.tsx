@@ -229,37 +229,29 @@ export default function Home() {
           />
         )}
 
-        <form onSubmit={(e) => { e.preventDefault(); }} className="relative group max-w-2xl mx-auto">
+        <form onSubmit={handleSearch} className="relative group max-w-2xl mx-auto">
           <div className="absolute inset-0 bg-emerald-500/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-duration-500 transition-opacity" />
           <div className="relative flex items-center bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10 group-hover:ring-emerald-500/50 transition-all">
             <Search className="ml-6 text-slate-500 w-6 h-6" />
             <input 
               type="text" 
-              placeholder="Cerca o fai una domanda sui tuoi video..." 
+              placeholder="Cosa vuoi ricordare? (es. 'Bolla speculativa')..." 
               className="w-full bg-transparent border-none px-6 py-5 text-xl focus:outline-none placeholder:text-slate-600 text-white" 
               value={query} 
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  // Default: esegui ricerca normale
-                  handleSearch(e as any);
-                }
-              }}
             />
+            <button 
+              type="submit"
+              disabled={loading} 
+              className="mr-2 px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-all disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="animate-spin" /> : "Cerca"}
+            </button>
           </div>
         </form>
 
-        {/* Bottoni Azione */}
-        <div className="flex justify-center gap-4 mt-4">
-          <button 
-            onClick={handleSearch} 
-            disabled={loading || isThinking}
-            className="px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-all disabled:opacity-50 flex items-center gap-2"
-          >
-            {loading ? <Loader2 className="animate-spin" /> : <Search size={18} />}
-            Cerca Video
-          </button>
+        {/* Bottone Chat AI separato */}
+        <div className="flex justify-center">
           <button 
             onClick={handleChat} 
             disabled={isThinking || loading}
@@ -280,29 +272,12 @@ export default function Home() {
           </div>
         )}
 
-        {/* Upload & YouTube */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
-            <label className="cursor-pointer group flex flex-col items-center justify-center gap-3 p-8 border border-slate-800/50 hover:border-emerald-500/30 rounded-2xl bg-slate-900/40 hover:bg-slate-900/60 transition-all">
-                {isUploading ? <Loader2 className="w-8 h-8 animate-spin text-emerald-500" /> : <UploadCloud className="w-8 h-8 text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-transform" />}
-                <span className="text-sm font-medium text-slate-400 group-hover:text-emerald-400">Carica File Video</span>
-                <input type="file" className="hidden" onChange={handleUpload} accept="audio/*,video/*,.mov,.mkv" />
-            </label>
-
-            <div className="flex flex-col gap-3 p-6 border border-slate-800/50 rounded-2xl bg-slate-900/40 justify-center">
-                <input 
-                    type="text" 
-                    placeholder="Incolla link YouTube..." 
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                    onKeyDown={async (e) => {
-                        if (e.key === 'Enter') {
-                            const url = e.currentTarget.value;
-                            e.currentTarget.value = ""; // Pulisci subito il campo
-                            await handleYoutube(url);
-                        }
-                    }}
-                />
-                <span className="text-xs text-slate-500 text-center">⚠️ YouTube non disponibile su Hugging Face Spaces</span>
-            </div>
+        <div className="flex justify-center">
+          <label className="cursor-pointer group flex items-center gap-3 text-sm text-slate-500 hover:text-emerald-400 transition-all border border-slate-800/50 hover:border-emerald-500/30 px-6 py-3 rounded-full hover:bg-slate-900/50">
+            {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4 group-hover:scale-110 transition-transform" />}
+            {isUploading ? "Sto elaborando..." : "Carica un nuovo video"}
+            <input type="file" className="hidden" onChange={handleUpload} accept="audio/*,video/*,.mov,.mkv,.opus" />
+          </label>
         </div>
 
         <div className="space-y-4 pt-8 border-t border-slate-800/50">
