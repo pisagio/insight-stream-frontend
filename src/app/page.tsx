@@ -109,6 +109,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [currentVideo, setCurrentVideo] = useState<{ url: string; time: number } | null>(null);
+  const [aiAnswer, setAiAnswer] = useState("");
+  const [isThinking, setIsThinking] = useState(false);
 
   useEffect(() => { fetchVideos(); }, []);
 
@@ -124,10 +126,32 @@ export default function Home() {
     e.preventDefault();
     if (!query) return;
     setLoading(true);
+    setAiAnswer(""); // Pulisci risposta AI se c'era
     try {
       const res = await axios.get(`${API_BASE_URL}/api/v1/search?query=${query}`);
       setResults(res.data.results);
     } catch (err) { alert("Errore ricerca."); } finally { setLoading(false); }
+  };
+
+  const handleChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!query) return;
+
+    setIsThinking(true);
+    setAiAnswer("");
+    setResults([]); // Pulisci risultati precedenti
+    
+    try {
+      // Chiamata POST all'endpoint chat
+      const res = await axios.post(`${API_BASE_URL}/api/v1/chat`, { query });
+      setAiAnswer(res.data.answer);
+      setResults(res.data.sources); // Mostriamo anche i video correlati!
+    } catch (err) {
+      console.error(err);
+      setAiAnswer("Scusa, il mio cervello AI è momentaneamente irraggiungibile.");
+    } finally {
+      setIsThinking(false);
+    }
   };
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -151,10 +175,32 @@ export default function Home() {
       setIsUploading(true);
       try {
           await axios.post(`${API_BASE_URL}/api/v1/process-youtube`, { url });
-          alert("✅ YouTube scaricato!");
+          alert("✅ YouTube scaricato! L'elaborazione continuerà in background.");
+          
+          // Diamo tempo al backend di elaborare prima di ricaricare la lista
           setTimeout(fetchVideos, 3000);
-      } catch (err) { alert("Errore YouTube"); } 
-      finally { setIsUploading(false); }
+          
+      } catch (err: any) {
+          console.error(err);
+          
+          // Leggiamo l'errore specifico dal backend
+          const errorDetail = err.response?.data?.detail || "";
+          
+          // Se l'errore parla di DNS o Network o è un 400 generico su YouTube
+          if (errorDetail.includes("DNS") || errorDetail.includes("hostname") || err.response?.status === 400) {
+              alert(
+                  "⚠️ LIMITAZIONE CLOUD GRATUITO:\n\n" +
+                  "Il download da YouTube è disabilitato sulla demo pubblica (Hugging Face Spaces) per restrizioni IP.\n\n" +
+                  "💡 Per testare questa funzione, scarica il progetto e fallo girare in locale sul tuo Mac!"
+              );
+          } else {
+              alert(`❌ Errore: ${errorDetail || "Impossibile scaricare il video"}`);
+          }
+      } 
+      finally { 
+          setIsUploading(false); 
+          // Opzionale: pulire il campo input
+      }
   };
 
   const playVideo = (filename: string, startTime: number = 0, cloudUrl: string = "") => {
@@ -183,14 +229,56 @@ export default function Home() {
           />
         )}
 
-        <form onSubmit={handleSearch} className="relative group max-w-2xl mx-auto">
+        <form onSubmit={(e) => { e.preventDefault(); }} className="relative group max-w-2xl mx-auto">
           <div className="absolute inset-0 bg-emerald-500/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-duration-500 transition-opacity" />
           <div className="relative flex items-center bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10 group-hover:ring-emerald-500/50 transition-all">
             <Search className="ml-6 text-slate-500 w-6 h-6" />
-            <input type="text" placeholder="Cerca concetti..." className="w-full bg-transparent border-none px-6 py-5 text-xl focus:outline-none placeholder:text-slate-600 text-white" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <button disabled={loading} className="mr-2 px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-all">{loading ? <Loader2 className="animate-spin" /> : "Cerca"}</button>
+            <input 
+              type="text" 
+              placeholder="Cerca o fai una domanda sui tuoi video..." 
+              className="w-full bg-transparent border-none px-6 py-5 text-xl focus:outline-none placeholder:text-slate-600 text-white" 
+              value={query} 
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  // Default: esegui ricerca normale
+                  handleSearch(e as any);
+                }
+              }}
+            />
           </div>
         </form>
+
+        {/* Bottoni Azione */}
+        <div className="flex justify-center gap-4 mt-4">
+          <button 
+            onClick={handleSearch} 
+            disabled={loading || isThinking}
+            className="px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-all disabled:opacity-50 flex items-center gap-2"
+          >
+            {loading ? <Loader2 className="animate-spin" /> : <Search size={18} />}
+            Cerca Video
+          </button>
+          <button 
+            onClick={handleChat} 
+            disabled={isThinking || loading}
+            className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white font-medium rounded-xl transition-all disabled:opacity-50 flex items-center gap-2"
+          >
+            {isThinking ? <Loader2 className="animate-spin" /> : "✨"}
+            Chiedi all'AI
+          </button>
+        </div>
+
+        {/* Box Risposta AI */}
+        {aiAnswer && (
+          <div className="bg-slate-900/80 border border-purple-500/30 p-6 rounded-2xl animate-in fade-in slide-in-from-bottom-4 max-w-2xl mx-auto">
+            <h3 className="text-purple-400 font-bold mb-2 flex items-center gap-2">
+              ✨ Insight AI
+            </h3>
+            <p className="text-slate-200 leading-relaxed whitespace-pre-wrap">{aiAnswer}</p>
+          </div>
+        )}
 
         {/* Upload & YouTube */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
@@ -205,13 +293,15 @@ export default function Home() {
                     type="text" 
                     placeholder="Incolla link YouTube..." 
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                    onKeyDown={(e) => {
+                    onKeyDown={async (e) => {
                         if (e.key === 'Enter') {
-                            handleYoutube(e.currentTarget.value);
-                            e.currentTarget.value = "";
+                            const url = e.currentTarget.value;
+                            e.currentTarget.value = ""; // Pulisci subito il campo
+                            await handleYoutube(url);
                         }
                     }}
                 />
+                <span className="text-xs text-slate-500 text-center">⚠️ YouTube non disponibile su Hugging Face Spaces</span>
             </div>
         </div>
 
